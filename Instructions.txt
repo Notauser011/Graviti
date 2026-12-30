@@ -1,58 +1,30 @@
-Create a complete, lightweight Android application project named "Graviti" (package name: com.graviti.client) designed to build cleanly on GitHub Actions without needing Android Studio locally.
+Update the Graviti Android client (com.graviti.client, minSdk = 26, Android 8.1) to v1.1 with the following fixes and visual upgrades (do NOT add Shizuku yet):
 
-TARGET SPECS & ANDROID 8.1 PERFORMANCE RULES (STRICT):
-- Language: Kotlin + standard Android XML layouts (ViewBinding) and VectorDrawables ONLY.
-- NO Jetpack Compose, NO heavy PNGs, and NO Android 12+ RenderEffect blur APIs (must not crash on API 26/27).
-- minSdk = 26 (Android 8.0/8.1 Oreo), compileSdk = 34, targetSdk = 34.
-- Optimized for 64-bit arm64-v8a devices like OPPO F9 Pro (Android 8.1 / ColorOS 5.2).
+1. FIX FPS COUNTER ACCURACY (GravitiOverlayService / FpsCounter):
+   - Fix the Choreographer frame-rate calculation so it never reports inflated or jittery numbers:
+     - Use a clean 1-second sliding window of `frameTimeNanos` timestamps (ArrayDeque<Long>), dropping timestamps older than 1_000_000_000L ns, and computing FPS from actual rendered frames per second.
+     - Clamp the reported value to the device's actual `display.refreshRate` (e.g., 60 FPS on OPPO F9 Pro) and ensure only ONE Choreographer callback is registered at a time (remove previous callback on stop/toggle to prevent double-counting).
+     - Add a brief info note in the FPS Counter right-drawer settings explaining that on non-root Android, this tracks live display/UI frame pacing.
 
-UI DESIGN DIRECTION & CREATIVE FREEDOM:
-- Treat the UI ideas below as a MINIMUM BASELINE, not a rigid blueprint. You are encouraged to design something even cleaner, smoother, and more visually impressive than what is listed—as long as it keeps a sleek "Flarial Client meets Deep Space / Gravity" identity and stays ultra-lightweight at 60 FPS on Android 8.1.
-- Aesthetic goals:
-  - Deep-space cosmic dark theme with frosted glassmorphism simulated cleanly for Android 8 (layered translucent dark surfaces, subtle glowing rim strokes, soft gradients, and zero-G spring/ease animations).
-  - Custom minimalist vector branding for "Graviti" (e.g., an orbital "G" emblem) and crisp geometric typography.
-  - Smooth micro-interactions (press animations, drawer transitions, glowing accents) that pause automatically when Minecraft is in the foreground so they use 0% CPU during gameplay.
+2. ALWAYS-AVAILABLE "1-TAP IMPORT .MCPACK" BUTTON (Application Mode Support):
+   - Do NOT hide the `.mcpack` import option behind an External-storage check.
+   - Inside BOTH the Launcher Settings sheet AND the Right Drawer settings for `Low-Fire` and `Fullbright`:
+     - Add a prominent "1-Tap Import .mcpack" button.
+     - Tapping it immediately generates/updates the valid `.mcpack` zip (`Graviti_LowFire.mcpack` or `Graviti_Fullbright.mcpack` with static UUIDs) in app cache, creates a `FileProvider` content URI with `FLAG_GRANT_READ_URI_PERMISSION`, and launches an `ACTION_VIEW` intent (`application/octet-stream` or `application/zip`, targeting `com.mojang.minecraftpe` if installed, with a chooser fallback) so Minecraft imports it directly even in Application storage mode.
+     - Keep the External-storage auto-sync toggle alongside it as an optional feature.
 
-MINIMUM REQUIRED SCREENS & UX (FEEL FREE TO ELEVATE):
-1. Launcher Screen (MainActivity — Landscape & Portrait responsive):
-   - Atmospheric dark-space background (e.g., lightweight animated starfield or nebula canvas that pauses in onPause()).
-   - Clean, uncluttered Flarial-style layout with Graviti branding, a primary "Launch" action (starts Overlay Service, syncs persistent resource packs, and launches `com.mojang.minecraftpe` with a friendly toast if not installed), and a "Settings" modal/sheet.
-   - Settings modal/sheet must include:
-     a) Permission Helper with live status indicators & buttons for Display Over Other Apps (ACTION_MANAGE_OVERLAY_PERMISSION), Storage (READ/WRITE_EXTERNAL_STORAGE), and Ignore Battery Optimizations (for OPPO ColorOS).
-     b) Persistent Resource Pack status & External Storage hint.
-     c) Phase 2 LAN Proxy preview inputs (Server IP & Port saved to SharedPreferences).
-   - Subtle status info (detected Minecraft PE version + ready/permissions status).
+3. ANIMATED "MARCHING ANTS" BORDER IN HUD EDITOR:
+   - Replace the static dashed ("cut-type") outline around HUD widgets during HUD Layout Editor Mode with a custom lightweight `AnimatedDashedBorderView` (or custom `Drawable`).
+   - Use `Paint` with `DashPathEffect(floatArrayOf(16f, 10f), phase)` and a smooth `ValueAnimator` (`0f` to `26f`, `LinearInterpolator`, `INFINITE` repeat, ~600ms duration) that continuously animates the `phase` offset so the glowing cyan/violet dashed border smoothly marches around each editable HUD widget.
+   - Pause/cancel the `ValueAnimator` immediately when exiting HUD Editor Mode so it uses 0% CPU during gameplay.
 
-2. In-Game Floating Overlay & ClickGUI (GravitiOverlayService):
-   - Runs as a lightweight Foreground Service with a persistent NotificationChannel (required on Android 8+) and TYPE_APPLICATION_OVERLAY.
-   - Draggable floating Graviti orb/button that snaps gently to screen edges and opens/closes the ClickGUI.
-   - Optional brief welcome toast on launch.
-   - Landscape-optimized ClickGUI (inspired by Flarial's dual-drawer flow—or an even better layout if you can make it cleaner for mobile) featuring:
-     - Quick access to Client Settings, HUD Layout Editor, Search/Category filtering, and Close.
-     - Module cards with Favorite/Pin support, instant Enabled/Disabled toggles, and a per-module Settings inspector (for customizing HUD scale, opacity, corner radius, borders, and module options).
-   - Dedicated HUD Layout Editor Mode: hides the ClickGUI so the user can freely drag and position active HUD widgets over Minecraft (with auto-saved positions and an "Exit Editor" button). Outside Editor Mode, HUD widgets must be touch-passthrough (FLAG_NOT_TOUCHABLE) except the Graviti orb and optional Zoom button so they never block gameplay controls.
+4. POLISHED MINECRAFT-INSPIRED HOMESCREEN (MainActivity):
+   - Keep the Graviti deep-space cosmic theme and StarfieldView, but upgrade the homescreen buttons and layout with a crisp, tactile Minecraft-meets-Space polish:
+     - Style the main Launch button and secondary action buttons with subtle 3D beveled Minecraft-style bottom-edge depth (`layer-list` drawable with a darker bottom shadow lip that depresses cleanly when pressed), crisp pixel-sharp inner highlight borders, and custom Minecraft-themed vector icons (e.g., sword/cube/compass accents).
+     - Add a sleek horizontal quick-action row below Launch/Settings with compact Minecraft-styled glass tiles: "1-Tap Import Packs", "Edit HUD", and "Settings", so the user can jump straight to key tools from the homescreen.
+     - Keep everything 100% VectorDrawable + XML (no Jetpack Compose, no Android 12+ APIs).
 
-3. REQUIRED MODULES (v1.0):
-   - FPS Counter (HUD): live Choreographer frame callback (updates every 500ms, low CPU) in a sleek customizable translucent pill.
-   - Low-Fire (Visual): persistent resource pack toggle.
-   - Fullbright (Visual): persistent resource pack toggle (Simple graphics compatible) + optional options.txt gamma tweak.
-   - Waypoints (HUD): floating coordinates overlay + ability to add/edit/delete saved waypoints (Name, X, Y, Z, Dimension) right from the UI.
-   - Zoom (Proxy): floating Zoom button ready in UI (notes that smooth camera FOV zoom activates in Phase 2 LAN Proxy).
-
-4. PERMANENT RESOURCE PACK MANAGER (PackManager.kt — STRICT):
-   - STATIC UUIDs: Hardcode fixed, unique v4 UUIDs (header uuid + module uuid) for `Graviti_LowFire` and `Graviti_Fullbright` as constants. NEVER generate random UUIDs at runtime. Keep `manifest.json` (format_version 2) at the root of each pack folder.
-   - Generate pack contents cleanly in code:
-     - `Graviti_LowFire`: lowered fire textures (`textures/blocks/fire_0.png` and `fire_1.png` with lower height & transparency).
-     - `Graviti_Fullbright`: Simple-graphics-compatible high-brightness lightmap/fog/gamma pack structure.
-   - PERSISTENT GLOBAL RESOURCE SYNC (Android 8 External Storage):
-     - Target `/storage/emulated/0/Android/data/com.mojang.minecraftpe/files/games/com.mojang/` (with fallback check for `/storage/emulated/0/games/com.mojang/`).
-     - When toggled ON: save state to SharedPreferences (NEVER disable packs in onDestroy() when Graviti closes), extract pack to `resource_packs/`, create `global_resource_packs.json.bak` backup, and insert `{"pack_id": "<header_uuid>", "version": [1, 0, 0]}` at the top of `minecraftpe/global_resource_packs.json` without duplicating or deleting other user packs.
-     - When toggled OFF: remove ONLY that pack's `pack_id` entry.
-   - AUTO-RESTORE ON LAUNCH: Call `PackManager.syncEnabledPacks(context)` in `MainActivity.onCreate()` and right before launching Minecraft so packs stay permanently enabled across restarts.
-   - FALLBACK: If `com.mojang` is not found (Minecraft set to Application storage), provide a 1-tap `.mcpack` import via FileProvider (`ACTION_VIEW`) + a short hint to switch Minecraft Settings -> Storage -> File Storage Location to External.
-
-5. GITHUB ACTIONS CLOUD APK BUILDER (CRITICAL):
-   - Create `.github/workflows/build-apk.yml`.
-   - Use `actions/checkout@v4`, `actions/setup-java@v4` (Java 17, temurin), and `gradle/actions/setup-gradle@v4` with `gradle-version: '8.7'` so it builds directly with `gradle assembleDebug` WITHOUT needing a binary `gradle-wrapper.jar` in the repo.
-   - Upload `app/build/outputs/apk/debug/app-debug.apk` as an artifact named `Graviti-v1.0-debug-apk`.
-   - Ensure all Gradle files (settings.gradle.kts, root build.gradle.kts, app/build.gradle.kts, gradle.properties), AndroidManifest.xml, FileProvider XML, drawables, vectors, colors, and layouts are 100% complete with zero missing resources or compilation errors.
+5. VERSION & WORKFLOW UPDATE:
+   - Update the visible version badge in the app to "v1.1".
+   - Update `.github/workflows/build-apk.yml` so the uploaded artifact is named `Graviti-v1.1-debug-apk`.
+   - Ensure the entire project compiles cleanly with `gradle assembleDebug` and zero missing resources or errors.

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#22D3EE"
+        android:strokeWidth="1.8"
+        android:pathData="M12,3 A9,9 0 1,1 11.99,3 Z" />
+    <!-- Compass needle top (crimson) -->
+    <path
+        android:fillColor="#F87171"
+        android:pathData="M12,5.5 L14.6,12 L12,11 L9.4,12 Z" />
+    <!-- Compass needle bottom (white) -->
+    <path
+        android:fillColor="#F1F5F9"
+        android:pathData="M12,18.5 L9.4,12 L12,13 L14.6,12 Z" />
+</vector>

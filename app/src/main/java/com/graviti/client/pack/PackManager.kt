@@ -72,13 +72,23 @@ object PackManager {
         val lowFireOn = prefs.isModuleEnabled(ModuleRegistry.ID_LOW_FIRE)
         val fullbrightOn = prefs.isModuleEnabled(ModuleRegistry.ID_FULLBRIGHT)
 
+        if (!prefs.externalAutoSyncEnabled) {
+            return SyncResult(
+                foundMojangDir = resolveMojangDir() != null,
+                pathUsed = "Auto-sync paused",
+                lowFireActive = lowFireOn,
+                fullbrightActive = fullbrightOn,
+                message = "External auto-sync is OFF. Use 1-Tap Import .mcpack anytime."
+            )
+        }
+
         val mojangDir = resolveMojangDir()
             ?: return SyncResult(
                 foundMojangDir = false,
                 pathUsed = "Not found",
                 lowFireActive = lowFireOn,
                 fullbrightActive = fullbrightOn,
-                message = "com.mojang not found. Switch Minecraft Storage to External or use .mcpack import."
+                message = "com.mojang not found. Use 1-Tap Import .mcpack (works in Application mode)."
             )
 
         return try {
@@ -159,7 +169,32 @@ object PackManager {
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
-            context.startActivity(Intent.createChooser(intent, "Import $packName into Minecraft"))
+
+            // Target Minecraft PE directly when installed, with chooser fallback
+            val mcIntent = Intent(intent).setPackage("com.mojang.minecraftpe")
+            val launchedDirect = if (mcIntent.resolveActivity(context.packageManager) != null) {
+                try {
+                    context.grantUriPermission(
+                        "com.mojang.minecraftpe",
+                        uri,
+                        Intent.FLAG_GRANT_READ_URI_PERMISSION
+                    )
+                    context.startActivity(mcIntent)
+                    true
+                } catch (_: Exception) {
+                    false
+                }
+            } else {
+                false
+            }
+
+            if (!launchedDirect) {
+                val chooser = Intent.createChooser(intent, "Import $packName into Minecraft").apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                context.startActivity(chooser)
+            }
         } catch (e: Exception) {
             Toast.makeText(
                 context,

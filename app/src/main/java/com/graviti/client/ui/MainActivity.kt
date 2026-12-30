@@ -88,6 +88,51 @@ class MainActivity : AppCompatActivity() {
             animateTap(it)
             toggleOverlayService()
         }
+
+        binding.btnQuickImport.setOnClickListener {
+            animateTap(it)
+            showQuickImportDialog()
+        }
+
+        binding.btnQuickHud.setOnClickListener {
+            animateTap(it)
+            openHudEditorDirect()
+        }
+    }
+
+    private fun openHudEditorDirect() {
+        if (!hasOverlayPermission()) {
+            Toast.makeText(
+                this,
+                "Grant 'Display Over Other Apps' to edit the HUD.",
+                Toast.LENGTH_SHORT
+            ).show()
+            openOverlayPermissionSettings()
+            return
+        }
+        val intent = Intent(this, GravitiOverlayService::class.java).apply {
+            action = GravitiOverlayService.ACTION_OPEN_HUD_EDITOR
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            startForegroundService(intent)
+        } else {
+            startService(intent)
+        }
+        binding.root.postDelayed({ updateStatusUi() }, 180)
+    }
+
+    private fun showQuickImportDialog() {
+        val options = arrayOf(
+            "Low-Fire (.mcpack)",
+            "Fullbright (.mcpack)"
+        )
+        androidx.appcompat.app.AlertDialog.Builder(this)
+            .setTitle("1-Tap Import Resource Pack")
+            .setItems(options) { _, which ->
+                PackManager.exportAndImportMcpack(this, isLowFire = (which == 0))
+            }
+            .setNegativeButton(R.string.btn_cancel, null)
+            .show()
     }
 
     private fun animateTap(view: android.view.View) {
@@ -176,12 +221,12 @@ class MainActivity : AppCompatActivity() {
         )
 
         binding.tvOverlayToggle.text =
-            if (GravitiOverlayService.isRunning) "Stop Overlay" else "Start Overlay"
+            if (GravitiOverlayService.isRunning) "Stop Overlay" else "Start Overlay Only"
 
         binding.tvFooterInfo.text = if (GravitiOverlayService.isRunning) {
-            "v1.0.0 • Overlay Active • arm64-v8a"
+            "Graviti v1.1 • Overlay Active • arm64-v8a"
         } else {
-            "v1.0.0 • Android 8.0+ • arm64-v8a"
+            "Graviti v1.1 • Android 8.0+ • arm64-v8a"
         }
     }
 
@@ -202,6 +247,10 @@ class MainActivity : AppCompatActivity() {
         sb.etProxyIp.setText(prefs.proxyIp)
         sb.etProxyPort.setText(prefs.proxyPort)
         sb.swWelcomeToast.isChecked = prefs.welcomeToastEnabled
+        sb.swExternalAutoSync.isChecked = prefs.externalAutoSyncEnabled
+        sb.swExternalAutoSync.setOnCheckedChangeListener { _, checked ->
+            prefs.externalAutoSyncEnabled = checked
+        }
 
         sb.btnCloseSettings.setOnClickListener { dialog.dismiss() }
 

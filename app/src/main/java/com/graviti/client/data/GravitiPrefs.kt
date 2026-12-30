@@ -67,6 +67,11 @@ class GravitiPrefs(context: Context) {
         get() = prefs.getBoolean("fullbright_gamma_tweak", true)
         set(value) = prefs.edit().putBoolean("fullbright_gamma_tweak", value).apply()
 
+    // Optional External-storage auto-sync toggle (alongside always-available 1-tap .mcpack import)
+    var externalAutoSyncEnabled: Boolean
+        get() = prefs.getBoolean("external_auto_sync", true)
+        set(value) = prefs.edit().putBoolean("external_auto_sync", value).apply()
+
     // Welcome toast
     var welcomeToastEnabled: Boolean
         get() = prefs.getBoolean("welcome_toast", true)

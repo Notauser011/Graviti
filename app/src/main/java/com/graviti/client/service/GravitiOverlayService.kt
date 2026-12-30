@@ -47,8 +47,10 @@ import com.graviti.client.data.ModuleRegistry
 import com.graviti.client.data.Waypoint
 import com.graviti.client.pack.PackManager
 import com.graviti.client.ui.MainActivity
+import com.graviti.client.ui.MarchingAntsDrawable
 import java.util.UUID
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 class GravitiOverlayService : Service() {
 
@@ -85,23 +87,34 @@ class GravitiOverlayService : Service() {
     private var inspectingModuleId: String? = null
     private var isShowingClientSettings: Boolean = false
 
-    // Lightweight Choreographer FPS loop (updates every 500ms)
+    // Animated marching-ants drawables (active ONLY during HUD Editor Mode)
+    private val editorAntDrawables = mutableMapOf<String, MarchingAntsDrawable>()
+
+    // Accurate Choreographer FPS loop (1-second sliding window, clamped to device refreshRate)
     private var fpsLoopActive = false
-    private var frameCount = 0
-    private var lastSampleNanos = 0L
+    private val frameTimestamps = ArrayDeque<Long>(128)
+    private var lastFpsTextUpdateNanos = 0L
+    private var maxDisplayRefreshRate = 60
+
     private val fpsCallback = object : Choreographer.FrameCallback {
         override fun doFrame(frameTimeNanos: Long) {
             if (!fpsLoopActive) return
-            if (lastSampleNanos == 0L) {
-                lastSampleNanos = frameTimeNanos
+            frameTimestamps.addLast(frameTimeNanos)
+            val cutoff = frameTimeNanos - 1_000_000_000L
+            while (frameTimestamps.isNotEmpty() && frameTimestamps.first() < cutoff) {
+                frameTimestamps.removeFirst()
             }
-            frameCount++
-            val elapsedNanos = frameTimeNanos - lastSampleNanos
-            if (elapsedNanos >= 500_000_000L) {
-                val fps = ((frameCount * 1_000_000_000.0) / elapsedNanos).toInt().coerceIn(1, 240)
-                tvFpsValue?.text = fps.toString()
-                frameCount = 0
-                lastSampleNanos = frameTimeNanos
+
+            if (frameTimeNanos - lastFpsTextUpdateNanos >= 250_000_000L) {
+                val measured = if (frameTimestamps.size >= 2) {
+                    val spanNanos = (frameTimestamps.last() - frameTimestamps.first()).coerceAtLeast(1L)
+                    (((frameTimestamps.size - 1) * 1_000_000_000.0) / spanNanos).roundToInt()
+                } else {
+                    0
+                }
+                val clamped = measured.coerceIn(0, maxDisplayRefreshRate)
+                tvFpsValue?.text = clamped.toString()
+                lastFpsTextUpdateNanos = frameTimeNanos
             }
             Choreographer.getInstance().postFrameCallback(this)
         }
@@ -114,6 +127,7 @@ class GravitiOverlayService : Service() {
         isRunning = true
 
         windowManager = getSystemService(Context.WINDOW_SERVICE) as WindowManager
+        maxDisplayRefreshRate = queryDisplayRefreshRate()
         themedContext = ContextThemeWrapper(this, R.style.Theme_Graviti_Overlay)
         inflater = LayoutInflater.from(themedContext)
         prefs = GravitiPrefs(this)
@@ -128,11 +142,18 @@ class GravitiOverlayService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_OPEN_HUD_EDITOR) {
+            closeClickGui()
+            if (!isEditorMode) {
+                enterHudEditorMode()
+            }
+        }
         return START_STICKY
     }
 
     override fun onDestroy() {
         // STRICT: Never disable persistent resource packs in onDestroy()
+        stopAllMarchingAnts()
         stopFpsLoop()
         removeAllOverlays()
         isRunning = false
@@ -523,19 +544,33 @@ class GravitiOverlayService : Service() {
         // Module-specific options
         when (mod.id) {
             ModuleRegistry.ID_LOW_FIRE -> {
-                addInfoText(body, "Persistent UUID pack synced to com.mojang/resource_packs/Graviti_LowFire.")
+                addInfoText(body, "Works in Application mode via 1-Tap Import or optionally auto-syncs to External com.mojang.")
+                addProminentImportButton(body, "1-Tap Import Low-Fire .mcpack") {
+                    closeClickGui()
+                    PackManager.exportAndImportMcpack(this, isLowFire = true)
+                }
+                val swAuto = SwitchCompat(themedContext).apply {
+                    text = "External auto-sync (optional)"
+                    setTextColor(ContextCompat.getColor(themedContext, R.color.text_primary))
+                    textSize = 11f
+                    isChecked = prefs.externalAutoSyncEnabled
+                    setOnCheckedChangeListener { _, checked ->
+                        prefs.externalAutoSyncEnabled = checked
+                    }
+                }
+                body.addView(swAuto)
                 addActionButton(body, "Sync Packs Now") {
                     val res = PackManager.syncEnabledPacks(this)
                     Toast.makeText(this, res.message, Toast.LENGTH_SHORT).show()
                 }
-                addActionButton(body, "1-Tap .mcpack Import") {
-                    closeClickGui()
-                    PackManager.exportAndImportMcpack(this, isLowFire = true)
-                }
             }
 
             ModuleRegistry.ID_FULLBRIGHT -> {
-                addInfoText(body, "Simple-graphics-compatible high brightness pack + optional options.txt gamma tweak.")
+                addInfoText(body, "Simple-graphics-compatible brightness pack. Use 1-Tap Import in Application mode or optional External sync.")
+                addProminentImportButton(body, "1-Tap Import Fullbright .mcpack") {
+                    closeClickGui()
+                    PackManager.exportAndImportMcpack(this, isLowFire = false)
+                }
                 val swGamma = SwitchCompat(themedContext).apply {
                     text = "Boost options.txt gamma (10.0)"
                     setTextColor(ContextCompat.getColor(themedContext, R.color.text_primary))
@@ -547,13 +582,19 @@ class GravitiOverlayService : Service() {
                     }
                 }
                 body.addView(swGamma)
+                val swAuto = SwitchCompat(themedContext).apply {
+                    text = "External auto-sync (optional)"
+                    setTextColor(ContextCompat.getColor(themedContext, R.color.text_primary))
+                    textSize = 11f
+                    isChecked = prefs.externalAutoSyncEnabled
+                    setOnCheckedChangeListener { _, checked ->
+                        prefs.externalAutoSyncEnabled = checked
+                    }
+                }
+                body.addView(swAuto)
                 addActionButton(body, "Sync Packs Now") {
                     val res = PackManager.syncEnabledPacks(this)
                     Toast.makeText(this, res.message, Toast.LENGTH_SHORT).show()
-                }
-                addActionButton(body, "1-Tap .mcpack Import") {
-                    closeClickGui()
-                    PackManager.exportAndImportMcpack(this, isLowFire = false)
                 }
             }
 
@@ -563,6 +604,10 @@ class GravitiOverlayService : Service() {
             }
 
             ModuleRegistry.ID_FPS_COUNTER -> {
+                addInfoText(
+                    body,
+                    "Note: On non-root Android, this tracks live display/UI frame pacing (clamped to ${maxDisplayRefreshRate} Hz)."
+                )
                 buildHudStyleInspector(root, body, mod.id, includeLabelToggle = true)
             }
 
@@ -802,6 +847,30 @@ class GravitiOverlayService : Service() {
                 bottomMargin = dp(8)
             }
         })
+    }
+
+    private fun addProminentImportButton(
+        parent: LinearLayout,
+        label: String,
+        onClick: () -> Unit
+    ) {
+        val btn = TextView(themedContext).apply {
+            text = label
+            setBackgroundResource(R.drawable.bg_btn_launch)
+            setTextColor(ContextCompat.getColor(themedContext, R.color.white))
+            textSize = 11f
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setPadding(dp(8), 0, dp(8), dp(2))
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(36)
+            ).apply {
+                topMargin = dp(4)
+                bottomMargin = dp(6)
+            }
+            setOnClickListener { onClick() }
+        }
+        parent.addView(btn)
     }
 
     private fun addActionButton(
@@ -1096,21 +1165,40 @@ class GravitiOverlayService : Service() {
         val bgColor = Color.argb(alphaInt, 12, 17, 32)
         val radiusPx = style.cornerRadiusDp * resources.displayMetrics.density
 
-        fun makeBg(): GradientDrawable = GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            setColor(bgColor)
-            cornerRadius = radiusPx
-            if (isEditorMode) {
-                setStroke(dp(1.5f), ContextCompat.getColor(themedContext, R.color.accent_cyan), dp(6f).toFloat(), dp(4f).toFloat())
-            } else if (style.borderEnabled) {
-                setStroke(dp(1f), Color.argb(120, 124, 92, 255))
+        // Cancel any previous marching ants drawable for this widget
+        editorAntDrawables.remove(modId)?.stop()
+
+        fun makeBg(isOval: Boolean = false): android.graphics.drawable.Drawable {
+            return if (isEditorMode) {
+                MarchingAntsDrawable(
+                    bgColor = if (isOval) Color.argb(204, 13, 18, 38) else bgColor,
+                    cornerRadiusPx = radiusPx,
+                    strokeWidthPx = dp(2f).toFloat(),
+                    isOval = isOval
+                ).also {
+                    editorAntDrawables[modId] = it
+                    it.start()
+                }
+            } else {
+                GradientDrawable().apply {
+                    shape = if (isOval) GradientDrawable.OVAL else GradientDrawable.RECTANGLE
+                    setColor(if (isOval) Color.argb(204, 13, 18, 38) else bgColor)
+                    if (!isOval) cornerRadius = radiusPx
+                    if (style.borderEnabled) {
+                        setStroke(
+                            dp(1f),
+                            if (isOval) ContextCompat.getColor(themedContext, R.color.accent_cyan)
+                            else Color.argb(120, 124, 92, 255)
+                        )
+                    }
+                }
             }
         }
 
         when (modId) {
             ModuleRegistry.ID_FPS_COUNTER -> {
                 fpsView?.let { v ->
-                    v.background = makeBg()
+                    v.background = makeBg(isOval = false)
                     v.scaleX = style.scale
                     v.scaleY = style.scale
                     tvFpsLabel?.visibility = if (style.showLabel) View.VISIBLE else View.GONE
@@ -1118,7 +1206,7 @@ class GravitiOverlayService : Service() {
             }
             ModuleRegistry.ID_WAYPOINTS -> {
                 waypointsView?.let { v ->
-                    v.background = makeBg()
+                    v.background = makeBg(isOval = false)
                     v.scaleX = style.scale
                     v.scaleY = style.scale
                     v.findViewById<TextView>(R.id.tvWpHudHeader)?.visibility =
@@ -1130,9 +1218,7 @@ class GravitiOverlayService : Service() {
                     v.alpha = style.opacity
                     v.scaleX = style.scale
                     v.scaleY = style.scale
-                    v.setBackgroundResource(
-                        if (isEditorMode) R.drawable.bg_editor_outline else R.drawable.bg_zoom_btn
-                    )
+                    v.background = makeBg(isOval = true)
                 }
             }
         }
@@ -1165,6 +1251,7 @@ class GravitiOverlayService : Service() {
 
     private fun exitHudEditorMode() {
         isEditorMode = false
+        stopAllMarchingAnts()
         editorBarView?.let { safeRemoveView(it) }
         editorBarView = null
         updateHudTouchability(touchable = false)
@@ -1172,6 +1259,11 @@ class GravitiOverlayService : Service() {
         applyHudStyle(ModuleRegistry.ID_FPS_COUNTER)
         applyHudStyle(ModuleRegistry.ID_WAYPOINTS)
         applyHudStyle(ModuleRegistry.ID_ZOOM)
+    }
+
+    private fun stopAllMarchingAnts() {
+        editorAntDrawables.values.forEach { it.stop() }
+        editorAntDrawables.clear()
     }
 
     private fun updateHudTouchability(touchable: Boolean) {
@@ -1198,16 +1290,29 @@ class GravitiOverlayService : Service() {
     }
 
     private fun startFpsLoop() {
-        if (fpsLoopActive) return
+        val choreographer = Choreographer.getInstance()
+        // Always remove any prior callback first to prevent double-counting
+        choreographer.removeFrameCallback(fpsCallback)
         fpsLoopActive = true
-        frameCount = 0
-        lastSampleNanos = 0L
-        Choreographer.getInstance().postFrameCallback(fpsCallback)
+        frameTimestamps.clear()
+        lastFpsTextUpdateNanos = 0L
+        choreographer.postFrameCallback(fpsCallback)
     }
 
     private fun stopFpsLoop() {
         fpsLoopActive = false
+        frameTimestamps.clear()
         Choreographer.getInstance().removeFrameCallback(fpsCallback)
+    }
+
+    @Suppress("DEPRECATION")
+    private fun queryDisplayRefreshRate(): Int {
+        return try {
+            val rate = windowManager.defaultDisplay?.refreshRate ?: 60f
+            rate.roundToInt().coerceIn(30, 240)
+        } catch (_: Exception) {
+            60
+        }
     }
     // endregion
 
@@ -1262,6 +1367,7 @@ class GravitiOverlayService : Service() {
     // endregion
 
     companion object {
+        const val ACTION_OPEN_HUD_EDITOR = "com.graviti.client.action.OPEN_HUD_EDITOR"
         private const val CHANNEL_ID = "graviti_overlay_channel"
         private const val NOTIF_ID = 1001
 
