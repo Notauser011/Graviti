@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <cache-path name="packs_cache" path="mcpacks/" />
+    <files-path name="packs_files" path="mcpacks/" />
+    <external-files-path name="external_packs" path="mcpacks/" />
+</paths>

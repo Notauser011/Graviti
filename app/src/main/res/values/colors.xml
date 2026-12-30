@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Deep Space / Cosmic Palette -->
+    <color name="void_bg">#06070F</color>
+    <color name="void_bg_deep">#04050A</color>
+    <color name="nebula_top">#0D1126</color>
+    <color name="nebula_bottom">#080A14</color>
+
+    <!-- Frosted Glass Surfaces (API 26 safe translucent layers) -->
+    <color name="glass_panel">#E0101528</color>
+    <color name="glass_panel_strong">#F00D1122</color>
+    <color name="glass_card">#CC161D35</color>
+    <color name="glass_card_active">#DD1B2242</color>
+    <color name="glass_rail">#E80B0F1E</color>
+    <color name="glass_hud_default">#A60C1120</color>
+    <color name="glass_input">#990A0E1C</color>
+    <color name="scrim_dark">#9904050C</color>
+
+    <!-- Strokes & Glow Rims -->
+    <color name="rim_subtle">#2E8FA6FF</color>
+    <color name="rim_bright">#667C5CFF</color>
+    <color name="rim_cyan">#6622D3EE</color>
+    <color name="rim_divider">#1F94A3B8</color>
+
+    <!-- Accents -->
+    <color name="accent_violet">#7C5CFF</color>
+    <color name="accent_violet_light">#9B82FF</color>
+    <color name="accent_violet_glow">#407C5CFF</color>
+    <color name="accent_cyan">#22D3EE</color>
+    <color name="accent_cyan_glow">#3322D3EE</color>
+
+    <!-- Semantic Status -->
+    <color name="status_ok">#34D399</color>
+    <color name="status_ok_bg">#2434D399</color>
+    <color name="status_warn">#FBBF24</color>
+    <color name="status_warn_bg">#24FBBF24</color>
+    <color name="status_err">#F87171</color>
+    <color name="status_err_bg">#24F87171</color>
+
+    <!-- Dimension Badges -->
+    <color name="dim_overworld">#34D399</color>
+    <color name="dim_nether">#F87171</color>
+    <color name="dim_end">#C084FC</color>
+
+    <!-- Typography -->
+    <color name="text_primary">#F1F5F9</color>
+    <color name="text_secondary">#94A3B8</color>
+    <color name="text_muted">#64748B</color>
+    <color name="white">#FFFFFF</color>
+    <color name="transparent">#00000000</color>
+</resources>
